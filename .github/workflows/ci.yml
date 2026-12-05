@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   ci:
-    uses: oncoursesystems/workflows/.github/workflows/dotnet-ci.yml@4611335714-nuget-reusables
+    uses: oncoursesystems/workflows/.github/workflows/dotnet-ci.yml@main
     with:
       dotnet-version: |
         8.0.x
