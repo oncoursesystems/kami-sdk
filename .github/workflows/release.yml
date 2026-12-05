@@ -4,67 +4,33 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      version:
+        description: Package version to build and publish, such as 2.1.0
+        required: true
+
+permissions:
+  contents: read
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [net8.0, net10.0]
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: |
-            8.0.x
-            10.0.x
-
-      - name: Restore test dependencies
-        run: dotnet restore
-
-      - name: Build
-        run: dotnet build -c release -f ${{ matrix.target }} --no-restore
+  pack:
+    uses: oncoursesystems/workflows/.github/workflows/dotnet-ci.yml@main
+    with:
+      dotnet-version: |
+        8.0.x
+        10.0.x
+      test: false
+      version: ${{ inputs.version || github.ref_name }}
 
   publish:
+    needs: pack
     runs-on: ubuntu-latest
-    needs: build
+    # The nuget.org trusted publishing policy names this repository, release.yml and, when set, this environment.
+    environment: nuget-publish
     permissions:
-      id-token: write
       contents: read
-
+      id-token: write
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v6
+      - uses: oncoursesystems/workflows/.github/actions/nuget-push@main
         with:
-          fetch-depth: 0
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: |
-            8.0.x
-            10.0.x
-
-      - name: Build NuGet Package
-        run: dotnet pack -c Release -p:PackageVersion=${{ github.ref_name }} --output ${{ github.workspace }}/artifacts
-
-      - name: Upload nuget package artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: Nuget package
-          path: ${{ github.workspace }}/artifacts/*.nupkg
-
-      - name: NuGet login (OIDC -> temp API key)
-        uses: NuGet/login@v1
-        id: login
-        with:
-          user: ${{ secrets.NUGET_USER }}
-
-      - name: Publish NuGet Package
-        run: dotnet nuget push "${{ github.workspace }}/artifacts/*.nupkg" --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+          nuget-user: ${{ secrets.NUGET_USER }}
